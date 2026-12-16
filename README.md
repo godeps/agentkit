@@ -689,6 +689,10 @@ The SDK ships with the following built-in tools:
 
 All built-in tools obey sandbox policies and are constrained by the path whitelist and command validator. Use `EnabledBuiltinTools` to selectively enable tools or `CustomTools` to register your own implementations.
 
+## Execution environments
+
+Use `host` (default) or `gvisor` for trusted workloads. The current gvisor helper maps workspace paths to host paths and launches a host process; neither mode is a verified isolation boundary. The retired govm adapter and its public SDK options have been removed in v0.2.0. Old backend selections return an error before model execution. For a separate Linux worker, see [gosandbox](https://github.com/godeps/gosandbox); it is not yet an AgentKit backend. See [CLI options](docs/cli.md).
+
 ## Security Mechanisms
 
 ### Three Layers of Defense

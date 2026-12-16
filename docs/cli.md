@@ -8,9 +8,8 @@
 - one-shot prompt execution
 - JSON or rendered streaming output
 - ACP server mode over stdio
-- optional `host`, `gvisor`, or `govm` sandbox backends
 
-This guide documents the current behavior implemented in [cmd/cli/main.go](/home/vipas/workspace/saker-ai/godeps/agentkit/cmd/cli/main.go).
+This guide documents the current behavior implemented in [cmd/cli/main.go](../cmd/cli/main.go).
 
 ## Quick Start
 
@@ -42,12 +41,6 @@ Start the ACP server:
 
 ```bash
 go run ./cmd/cli --acp
-```
-
-Start the CLI with `govm` sandbox:
-
-```bash
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm --repl
 ```
 
 ## Input Resolution
@@ -176,7 +169,7 @@ When `--acp` is enabled:
 - it does not start interactive mode
 - runtime options are still built from the same project/config/model settings
 
-See also [docs/acp-integration.md](/home/vipas/workspace/saker-ai/godeps/agentkit/docs/acp-integration.md).
+See also [docs/acp-integration.md](acp-integration.md).
 
 ## Project and Config Layout
 
@@ -255,21 +248,21 @@ Available backends:
 
 - `host`
 - `gvisor`
-- `govm`
 
 Select one with:
 
 ```bash
 go run ./cmd/cli --sandbox-backend=host
 go run ./cmd/cli --sandbox-backend=gvisor
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm
 ```
 
 ### Host
 
 `host` is the default backend. No virtualization layer is added.
 
-### gVisor
+### gVisor helper (trusted workloads only)
+
+The current helper maps workspace paths and starts host processes. It is not a verified gVisor isolation boundary.
 
 Enable with:
 
@@ -291,41 +284,9 @@ go run ./cmd/cli --sandbox-backend=gvisor --sandbox-project-mount=rw
 go run ./cmd/cli --sandbox-backend=gvisor --sandbox-project-mount=off
 ```
 
-### govm
+### Migration
 
-Enable with:
-
-```bash
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm
-```
-
-`govm` requires:
-
-- a supported platform: `linux/amd64`, `linux/arm64`, or `darwin/arm64`
-- a native build: `-tags govm_native`
-- usable govm native runtime assets
-
-Default `govm` behavior:
-
-- `RuntimeHome = <project>/.govm`
-- `OfflineImage = py312-alpine` unless overridden by `--sandbox-image`
-- session workspace auto-created under `<project>/workspace/<session-id>`
-- guest cwd is `/workspace`
-- project root mounted to `/project` unless disabled
-
-Examples:
-
-```bash
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm --sandbox-project-mount=ro --repl
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm --sandbox-project-mount=rw --prompt "review this repo"
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm --sandbox-project-mount=off --sandbox-image py312-alpine --repl
-```
-
-Project mount modes:
-
-- `ro`: mount project root read-only at `/project`
-- `rw`: mount project root read-write at `/project`
-- `off`: do not mount project root
+Since v0.2.0, the `govm` adapter, `--sandbox-image`, and native build tag are removed. Selecting the retired backend fails rather than falling back to host execution. For separate Linux execution, evaluate [gosandbox](https://github.com/godeps/gosandbox); this CLI does not yet integrate it.
 
 ## Environment and Runtime Notes
 
@@ -379,9 +340,8 @@ The CLI currently constructs an `AnthropicProvider` by default, using:
 
 ### Sandbox
 
-- `--sandbox-backend`: `host|gvisor|govm`
+- `--sandbox-backend`: `host|gvisor`
 - `--sandbox-project-mount`: `ro|rw|off`
-- `--sandbox-image`: offline image override for `govm`
 
 ### Tags
 
@@ -410,22 +370,6 @@ go run ./cmd/cli --prompt "hello"
 echo "hello" | go run ./cmd/cli
 ```
 
-### `govm native runtime unavailable`
-
-This means the CLI selected `govm`, but native runtime support is not available.
-
-Check:
-
-- you used `-tags govm_native`
-- your platform is supported
-- govm native assets are available
-
-Example:
-
-```bash
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm --repl
-```
-
 ### `invalid --sandbox-project-mount`
 
 Allowed values are:
@@ -436,7 +380,7 @@ Allowed values are:
 
 ### Sandbox works, but the run still fails
 
-If `govm` or `gvisor` initializes successfully and the failure happens later during model execution, the problem is likely:
+If `gvisor` initializes successfully and the failure happens later during model execution, the problem is likely:
 
 - provider credentials
 - provider base URL / gateway
@@ -447,7 +391,6 @@ That is separate from sandbox initialization.
 ## Related Docs
 
 - [README.md](/home/vipas/workspace/saker-ai/godeps/agentkit/README.md)
-- [docs/getting-started.md](/home/vipas/workspace/saker-ai/godeps/agentkit/docs/getting-started.md)
-- [docs/acp-integration.md](/home/vipas/workspace/saker-ai/godeps/agentkit/docs/acp-integration.md)
-- [examples/02-cli/README.md](/home/vipas/workspace/saker-ai/godeps/agentkit/examples/02-cli/README.md)
-- [examples/13-govm-sandbox/README.md](/home/vipas/workspace/saker-ai/godeps/agentkit/examples/13-govm-sandbox/README.md)
+- [docs/getting-started.md](getting-started.md)
+- [docs/acp-integration.md](acp-integration.md)
+- [examples/02-cli/README.md](../examples/02-cli/README.md)

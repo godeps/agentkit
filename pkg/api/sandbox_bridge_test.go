@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/godeps/agentkit/pkg/config"
-	"github.com/godeps/agentkit/pkg/sandbox/govmenv"
 	"github.com/godeps/agentkit/pkg/sandbox/gvisorenv"
 	"github.com/godeps/agentkit/pkg/sandbox/hostenv"
 )
@@ -127,16 +129,28 @@ func TestBuildExecutionEnvironmentSelectsGVisor(t *testing.T) {
 	}
 }
 
-func TestBuildExecutionEnvironmentSelectsGovm(t *testing.T) {
-	root := t.TempDir()
-	env := buildExecutionEnvironment(Options{
-		ProjectRoot: root,
-		Sandbox: SandboxOptions{
-			Type: "govm",
-			Govm: &GovmOptions{Enabled: true},
-		},
-	})
-	if _, ok := env.(*govmenv.Environment); !ok {
-		t.Fatalf("expected govm environment, got %T", env)
+func TestRemovedBackendDoesNotFallBackToHost(t *testing.T) {
+	for _, backend := range []string{"govm", "unknown"} {
+		opts := Options{ProjectRoot: t.TempDir(), Sandbox: SandboxOptions{Type: backend}}
+		if env := buildExecutionEnvironment(opts); env != nil {
+			t.Fatalf("unsupported backend %q selected %T", backend, env)
+		}
+		rt, err := New(context.Background(), opts)
+		if rt != nil || err == nil || !strings.Contains(err.Error(), "unsupported sandbox backend") {
+			t.Fatalf("backend %q: runtime=%v error=%v", backend, rt, err)
+		}
+	}
+}
+
+func TestLegacySandboxJSONRejected(t *testing.T) {
+	for _, raw := range []string{"{\"Govm\":{\"Enabled\":true}}", "{\"govm\":{}}"} {
+		var opts SandboxOptions
+		if err := json.Unmarshal([]byte(raw), &opts); err == nil {
+			t.Fatalf("legacy configuration accepted: %s", raw)
+		}
+	}
+	var opts SandboxOptions
+	if err := json.Unmarshal([]byte("{\"Type\":\"host\",\"Govm\":null}"), &opts); err != nil || opts.Type != "host" {
+		t.Fatalf("valid historical host options rejected: %v, %+v", err, opts)
 	}
 }

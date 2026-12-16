@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +19,6 @@ import (
 	"github.com/godeps/agentkit/pkg/clikit"
 	modelpkg "github.com/godeps/agentkit/pkg/model"
 	"github.com/godeps/agentkit/pkg/sandbox/gvisorhelper"
-	govmclient "github.com/godeps/govm/pkg/client"
 	"github.com/google/uuid"
 )
 
@@ -32,8 +30,6 @@ var clikitRunStream = clikit.RunStream
 var clikitRunREPL = clikit.RunREPL
 var clikitRunInteractiveShell = clikit.RunInteractiveShell
 var runGVisorHelper = gvisorhelper.Run
-var validateGovmPlatform = defaultValidateGovmPlatform
-var validateGovmRuntime = defaultValidateGovmRuntime
 
 type runtimeClient interface {
 	Run(context.Context, api.Request) (*api.Response, error)
@@ -70,9 +66,8 @@ func run(argv []string, stdout, stderr io.Writer) error {
 	streamFormat := flags.String("stream-format", "json", "Streaming output format: json|rendered")
 	repl := flags.Bool("repl", false, "Run interactive REPL mode")
 	gvisorHelper := flags.Bool("agentkit-gvisor-helper", false, "Run hidden gVisor helper mode")
-	sandboxBackend := flags.String("sandbox-backend", "host", "Sandbox backend: host|gvisor|govm")
+	sandboxBackend := flags.String("sandbox-backend", "host", "Sandbox backend: host|gvisor")
 	sandboxProjectMount := flags.String("sandbox-project-mount", "ro", "Project mount mode for virtualized sandbox: ro|rw|off")
-	sandboxImage := flags.String("sandbox-image", "", "Offline image override for govm sandbox")
 	verbose := flags.Bool("verbose", false, "Verbose stream diagnostics")
 	waterfall := flags.String("waterfall", clikit.WaterfallModeFull, "Waterfall output mode: off|summary|full")
 	skillsRecursive := flags.Bool("skills-recursive", true, "Discover SKILL.md recursively")
@@ -128,25 +123,11 @@ func run(argv []string, stdout, stderr io.Writer) error {
 			return &v
 		}(),
 	}
-	sandboxOpts, err := buildSandboxOptions(*project, selectedBackend, *sandboxProjectMount, *sandboxImage)
+	sandboxOpts, err := buildSandboxOptions(*project, selectedBackend, *sandboxProjectMount)
 	if err != nil {
 		return err
 	}
 	options.Sandbox = sandboxOpts
-	if selectedBackend == "govm" {
-		if err := validateGovmPlatform(); err != nil {
-			return err
-		}
-		if options.Sandbox.Govm == nil {
-			return errors.New("govm sandbox configuration is missing")
-		}
-		if err := validateGovmRuntime(*options.Sandbox.Govm); err != nil {
-			if isGovmNativeUnavailable(err) {
-				return fmt.Errorf("govm native runtime unavailable: build with -tags govm_native and ensure bundled native assets are present")
-			}
-			return fmt.Errorf("govm runtime preflight failed: %w", err)
-		}
-	}
 	if *acpMode {
 		return serveACPStdio(context.Background(), options, os.Stdin, stdout)
 	}
@@ -232,7 +213,7 @@ func run(argv []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func buildSandboxOptions(projectRoot, backend, projectMountMode, offlineImage string) (api.SandboxOptions, error) {
+func buildSandboxOptions(projectRoot, backend, projectMountMode string) (api.SandboxOptions, error) {
 	projectRoot = strings.TrimSpace(projectRoot)
 	if projectRoot == "" {
 		projectRoot = "."
@@ -277,54 +258,9 @@ func buildSandboxOptions(projectRoot, backend, projectMountMode, offlineImage st
 			})
 		}
 		return opts, nil
-	case "govm":
-		if strings.TrimSpace(offlineImage) == "" {
-			offlineImage = "py312-alpine"
-		}
-		opts := api.SandboxOptions{
-			Type: "govm",
-			Govm: &api.GovmOptions{
-				Enabled:                    true,
-				DefaultGuestCwd:            "/workspace",
-				AutoCreateSessionWorkspace: true,
-				SessionWorkspaceBase:       filepath.Join(projectRoot, "workspace"),
-				RuntimeHome:                filepath.Join(projectRoot, ".govm"),
-				OfflineImage:               offlineImage,
-			},
-		}
-		if projectMountMode != "off" {
-			opts.Govm.Mounts = append(opts.Govm.Mounts, api.MountSpec{
-				HostPath:  projectRoot,
-				GuestPath: "/project",
-				ReadOnly:  projectMountMode != "rw",
-			})
-		}
-		return opts, nil
 	default:
-		return api.SandboxOptions{}, fmt.Errorf("invalid --sandbox-backend %q (expected host|gvisor|govm)", backend)
+		return api.SandboxOptions{}, fmt.Errorf("invalid --sandbox-backend %q (expected host|gvisor)", backend)
 	}
-}
-
-func defaultValidateGovmPlatform() error {
-	switch runtime.GOOS + "/" + runtime.GOARCH {
-	case "linux/amd64", "linux/arm64", "darwin/arm64":
-		return nil
-	default:
-		return fmt.Errorf("govm requires linux/amd64, linux/arm64, or darwin/arm64; current platform is %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-}
-
-func defaultValidateGovmRuntime(opts api.GovmOptions) error {
-	rt, err := govmclient.NewRuntime(&govmclient.RuntimeOptions{HomeDir: opts.RuntimeHome})
-	if err != nil {
-		return err
-	}
-	rt.Close()
-	return nil
-}
-
-func isGovmNativeUnavailable(err error) bool {
-	return errors.Is(err, govmclient.ErrNativeUnavailable) || strings.Contains(strings.ToLower(err.Error()), "govm native bridge unavailable")
 }
 
 func resolvePrompt(literal, file string, tail []string) (string, error) {

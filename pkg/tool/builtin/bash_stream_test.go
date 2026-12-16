@@ -108,7 +108,7 @@ func TestBashToolStreamExecuteUsesStreamingEnvironmentForVirtualizedSandbox(t *t
 		prepared: &sandboxenv.PreparedSession{
 			SessionID:   "sess-1",
 			GuestCwd:    "/workspace",
-			SandboxType: "govm",
+			SandboxType: "gvisor",
 		},
 		result: &sandboxenv.CommandResult{
 			Stdout:   "hello",

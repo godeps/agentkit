@@ -573,6 +573,10 @@ SDK 包含以下内置工具：
 
 所有内置工具遵循沙箱策略，受路径白名单和命令验证器约束。使用 `EnabledBuiltinTools` 选择性启用工具，或使用 `CustomTools` 注册自定义实现。
 
+## 执行环境
+
+默认 `host` 和保留的 `gvisor` 模式均只适用于可信任务。当前 gvisor 辅助进程会将工作区路径映射到宿主并启动宿主进程，不能视为已验证的安全隔离。v0.2.0 移除了 govm 适配器及 SDK 选项；旧后端配置在模型执行前报错。需要独立 Linux worker，可参考 [gosandbox](https://github.com/godeps/gosandbox)，目前尚未接入 AgentKit。详见 [CLI 文档](docs/cli.zh-CN.md)。
+
 ## 安全机制
 
 ### 三层防御

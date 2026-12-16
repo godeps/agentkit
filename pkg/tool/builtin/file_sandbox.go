@@ -78,7 +78,7 @@ func (f *fileSandbox) resolveGuestPath(raw interface{}, ps *sandboxenv.PreparedS
 }
 
 func isVirtualizedSandboxSession(ps *sandboxenv.PreparedSession) bool {
-	return ps != nil && (ps.SandboxType == "gvisor" || ps.SandboxType == "govm")
+	return ps != nil && ps.SandboxType == "gvisor"
 }
 
 func (f *fileSandbox) resolvePath(raw interface{}) (string, error) {

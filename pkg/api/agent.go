@@ -107,6 +107,9 @@ type Runtime struct {
 func New(ctx context.Context, opts Options) (*Runtime, error) {
 	opts = opts.withDefaults()
 	opts = opts.frozen()
+	if err := validateSandboxOptions(opts.ProjectRoot, opts.Sandbox); err != nil {
+		return nil, err
+	}
 	mode := opts.modeContext()
 
 	// 初始化文件系统抽象层

@@ -8,9 +8,8 @@
 - 单次 prompt 执行
 - JSON 或渲染式流输出
 - 基于 stdio 的 ACP 服务模式
-- 可选的 `host`、`gvisor`、`govm` sandbox backend
 
-本文档说明当前 [cmd/cli/main.go](/home/vipas/workspace/saker-ai/godeps/agentkit/cmd/cli/main.go) 已实现并验证过的 CLI 行为。
+本文档说明当前 [cmd/cli/main.go](../cmd/cli/main.go) 已实现并验证过的 CLI 行为。
 
 ## 快速开始
 
@@ -42,12 +41,6 @@ go run ./cmd/cli --prompt "检查这个仓库" --stream --stream-format rendered
 
 ```bash
 go run ./cmd/cli --acp
-```
-
-使用 `govm` sandbox 启动 CLI：
-
-```bash
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm --repl
 ```
 
 ## 输入解析顺序
@@ -176,7 +169,7 @@ go run ./cmd/cli --acp
 - 不会进入交互模式
 - 运行时仍然使用相同的 project/config/model 构造参数
 
-另见 [docs/acp-integration.md](/home/vipas/workspace/saker-ai/godeps/agentkit/docs/acp-integration.md)。
+另见 [docs/acp-integration.md](acp-integration.md)。
 
 ## Project 与配置目录
 
@@ -255,21 +248,21 @@ go run ./cmd/cli --mcp server-a --mcp server-b
 
 - `host`
 - `gvisor`
-- `govm`
 
 选择方式：
 
 ```bash
 go run ./cmd/cli --sandbox-backend=host
 go run ./cmd/cli --sandbox-backend=gvisor
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm
 ```
 
 ### host
 
 `host` 是默认 backend，不增加虚拟化隔离层。
 
-### gVisor
+### gVisor 辅助进程（仅用于可信任务）
+
+当前实现映射工作区路径，并启动宿主进程；未提供经过验证的 gVisor 隔离。
 
 启用方式：
 
@@ -291,41 +284,9 @@ go run ./cmd/cli --sandbox-backend=gvisor --sandbox-project-mount=rw
 go run ./cmd/cli --sandbox-backend=gvisor --sandbox-project-mount=off
 ```
 
-### govm
+### 旧版本迁移
 
-启用方式：
-
-```bash
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm
-```
-
-`govm` 需要：
-
-- 支持的平台：`linux/amd64`、`linux/arm64`、`darwin/arm64`
-- native 构建：`-tags govm_native`
-- 可用的 govm native runtime assets
-
-默认 `govm` 行为：
-
-- `RuntimeHome = <project>/.govm`
-- `OfflineImage = py312-alpine`，除非通过 `--sandbox-image` 覆盖
-- session workspace 自动创建在 `<project>/workspace/<session-id>`
-- guest cwd 是 `/workspace`
-- 除非显式关闭，项目根目录会挂载到 `/project`
-
-示例：
-
-```bash
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm --sandbox-project-mount=ro --repl
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm --sandbox-project-mount=rw --prompt "审查这个仓库"
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm --sandbox-project-mount=off --sandbox-image py312-alpine --repl
-```
-
-project mount 模式：
-
-- `ro`：把项目根目录只读挂载到 `/project`
-- `rw`：把项目根目录读写挂载到 `/project`
-- `off`：不挂载项目根目录
+从 v0.2.0 起不再提供 `govm` 适配器、`--sandbox-image` 或旧 native build tag。选择已移除的后端会直接报错，不会改为宿主执行。需要独立 Linux 执行时请评估 [gosandbox](https://github.com/godeps/gosandbox)；当前 CLI 尚无对应适配器。
 
 ## 环境变量与运行说明
 
@@ -379,9 +340,8 @@ project mount 模式：
 
 ### Sandbox
 
-- `--sandbox-backend`：`host|gvisor|govm`
+- `--sandbox-backend`：`host|gvisor`
 - `--sandbox-project-mount`：`ro|rw|off`
-- `--sandbox-image`：`govm` 的 offline image 覆盖
 
 ### Tags
 
@@ -410,22 +370,6 @@ go run ./cmd/cli --prompt "hello"
 echo "hello" | go run ./cmd/cli
 ```
 
-### `govm native runtime unavailable`
-
-这表示 CLI 选择了 `govm`，但 native runtime 不可用。
-
-检查：
-
-- 是否使用了 `-tags govm_native`
-- 当前平台是否受支持
-- govm native assets 是否可用
-
-示例：
-
-```bash
-go run -tags govm_native ./cmd/cli --sandbox-backend=govm --repl
-```
-
 ### `invalid --sandbox-project-mount`
 
 允许的值只有：
@@ -436,7 +380,7 @@ go run -tags govm_native ./cmd/cli --sandbox-backend=govm --repl
 
 ### sandbox 已经初始化，但执行仍然失败
 
-如果 `govm` 或 `gvisor` 已经成功初始化，而失败发生在后续模型调用阶段，问题更可能在：
+如果 `gvisor` 已经成功初始化，而失败发生在后续模型调用阶段，问题更可能在：
 
 - provider credentials
 - provider base URL / gateway
@@ -447,7 +391,6 @@ go run -tags govm_native ./cmd/cli --sandbox-backend=govm --repl
 ## 相关文档
 
 - [README_zh.md](/home/vipas/workspace/saker-ai/godeps/agentkit/README_zh.md)
-- [docs/getting-started.md](/home/vipas/workspace/saker-ai/godeps/agentkit/docs/getting-started.md)
-- [docs/acp-integration.md](/home/vipas/workspace/saker-ai/godeps/agentkit/docs/acp-integration.md)
-- [examples/02-cli/README.md](/home/vipas/workspace/saker-ai/godeps/agentkit/examples/02-cli/README.md)
-- [examples/13-govm-sandbox/README.md](/home/vipas/workspace/saker-ai/godeps/agentkit/examples/13-govm-sandbox/README.md)
+- [docs/getting-started.md](getting-started.md)
+- [docs/acp-integration.md](acp-integration.md)
+- [examples/02-cli/README.md](../examples/02-cli/README.md)

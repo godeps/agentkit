@@ -46,7 +46,7 @@ func (f fakeReplEngine) ModelName() string { return "model-x" }
 
 func (f fakeReplEngine) Skills() []SkillMeta { return []SkillMeta{{Name: "b"}, {Name: "a"}} }
 
-func (f fakeReplEngine) SandboxBackend() string { return "govm" }
+func (f fakeReplEngine) SandboxBackend() string { return "gvisor" }
 
 func TestHandleCommandListsSkills(t *testing.T) {
 	var out bytes.Buffer
@@ -84,7 +84,7 @@ func (s *scriptedReplEngine) ModelTurnsSince(string, int) []ModelTurnStat { retu
 func (s *scriptedReplEngine) RepoRoot() string                            { return "/repo" }
 func (s *scriptedReplEngine) ModelName() string                           { return "model-x" }
 func (s *scriptedReplEngine) Skills() []SkillMeta                         { return []SkillMeta{{Name: "b"}, {Name: "a"}} }
-func (s *scriptedReplEngine) SandboxBackend() string                      { return "govm" }
+func (s *scriptedReplEngine) SandboxBackend() string                      { return "gvisor" }
 
 func TestInteractiveShellPrintsStatusAndContinuesAfterErrors(t *testing.T) {
 	in := io.NopCloser(bytes.NewBufferString("/session\nhello\nworld\n/quit\n"))
@@ -114,7 +114,7 @@ func TestInteractiveShellPrintsStatusAndContinuesAfterErrors(t *testing.T) {
 	if !bytes.Contains([]byte(got), []byte("Repo: /repo")) {
 		t.Fatalf("expected repo status, got %q", got)
 	}
-	if !bytes.Contains([]byte(got), []byte("Sandbox: govm")) {
+	if !bytes.Contains([]byte(got), []byte("Sandbox: gvisor")) {
 		t.Fatalf("expected sandbox status, got %q", got)
 	}
 	if !bytes.Contains([]byte(got), []byte("Skills: 2")) {

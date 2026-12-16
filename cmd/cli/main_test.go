@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -11,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/godeps/agentkit/pkg/api"
-	govmclient "github.com/godeps/govm/pkg/client"
 )
 
 type fakeRuntime struct {
@@ -249,16 +247,13 @@ func TestRunGVisorHelperMode(t *testing.T) {
 	}
 }
 
-func TestRunBuildsGovmSandboxOptions(t *testing.T) {
+func TestRunBuildsGVisorSandboxOptions(t *testing.T) {
 	origFactory := runtimeFactory
-	origGovmCheck := validateGovmRuntime
 	t.Cleanup(func() {
 		runtimeFactory = origFactory
-		validateGovmRuntime = origGovmCheck
 	})
 
 	root := t.TempDir()
-	validateGovmRuntime = func(api.GovmOptions) error { return nil }
 
 	var captured api.Options
 	runtimeFactory = func(_ context.Context, opts api.Options) (runtimeClient, error) {
@@ -273,46 +268,36 @@ func TestRunBuildsGovmSandboxOptions(t *testing.T) {
 		}, nil
 	}
 
-	if err := run([]string{"--project", root, "--prompt", "hi", "--sandbox-backend=govm"}, io.Discard, io.Discard); err != nil {
+	if err := run([]string{"--project", root, "--prompt", "hi", "--sandbox-backend=gvisor"}, io.Discard, io.Discard); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
-	if captured.Sandbox.Type != "govm" {
+	if captured.Sandbox.Type != "gvisor" {
 		t.Fatalf("sandbox type = %q", captured.Sandbox.Type)
 	}
-	if captured.Sandbox.Govm == nil || !captured.Sandbox.Govm.Enabled {
-		t.Fatal("expected govm config enabled")
+	if captured.Sandbox.GVisor == nil || !captured.Sandbox.GVisor.Enabled {
+		t.Fatal("expected gvisor config enabled")
 	}
-	if captured.Sandbox.Govm.RuntimeHome != filepath.Join(root, ".govm") {
-		t.Fatalf("runtime home = %q", captured.Sandbox.Govm.RuntimeHome)
-	}
-	if captured.Sandbox.Govm.OfflineImage != "py312-alpine" {
-		t.Fatalf("offline image = %q", captured.Sandbox.Govm.OfflineImage)
-	}
-	if !captured.Sandbox.Govm.AutoCreateSessionWorkspace {
+	if !captured.Sandbox.GVisor.AutoCreateSessionWorkspace {
 		t.Fatal("expected auto session workspace enabled")
 	}
-	if captured.Sandbox.Govm.SessionWorkspaceBase != filepath.Join(root, "workspace") {
-		t.Fatalf("workspace base = %q", captured.Sandbox.Govm.SessionWorkspaceBase)
+	if captured.Sandbox.GVisor.SessionWorkspaceBase != filepath.Join(root, "workspace") {
+		t.Fatalf("workspace base = %q", captured.Sandbox.GVisor.SessionWorkspaceBase)
 	}
-	if len(captured.Sandbox.Govm.Mounts) != 1 {
-		t.Fatalf("expected one project mount, got %+v", captured.Sandbox.Govm.Mounts)
+	if len(captured.Sandbox.GVisor.Mounts) != 1 {
+		t.Fatalf("expected one project mount, got %+v", captured.Sandbox.GVisor.Mounts)
 	}
-	mount := captured.Sandbox.Govm.Mounts[0]
+	mount := captured.Sandbox.GVisor.Mounts[0]
 	if mount.HostPath != root || mount.GuestPath != "/project" || !mount.ReadOnly {
 		t.Fatalf("unexpected project mount %+v", mount)
 	}
 }
 
-func TestRunGovmProjectMountOff(t *testing.T) {
+func TestRunGVisorProjectMountOff(t *testing.T) {
 	origFactory := runtimeFactory
-	origGovmCheck := validateGovmRuntime
 	t.Cleanup(func() {
 		runtimeFactory = origFactory
-		validateGovmRuntime = origGovmCheck
 	})
-
-	validateGovmRuntime = func(api.GovmOptions) error { return nil }
 
 	var captured api.Options
 	runtimeFactory = func(_ context.Context, opts api.Options) (runtimeClient, error) {
@@ -324,56 +309,25 @@ func TestRunGovmProjectMountOff(t *testing.T) {
 		}, nil
 	}
 
-	if err := run([]string{"--project", t.TempDir(), "--prompt", "hi", "--sandbox-backend=govm", "--sandbox-project-mount=off"}, io.Discard, io.Discard); err != nil {
+	if err := run([]string{"--project", t.TempDir(), "--prompt", "hi", "--sandbox-backend=gvisor", "--sandbox-project-mount=off"}, io.Discard, io.Discard); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if captured.Sandbox.Govm == nil {
-		t.Fatal("expected govm config")
+	if captured.Sandbox.GVisor == nil {
+		t.Fatal("expected gvisor config")
 	}
-	if len(captured.Sandbox.Govm.Mounts) != 0 {
-		t.Fatalf("expected no project mounts, got %+v", captured.Sandbox.Govm.Mounts)
+	if len(captured.Sandbox.GVisor.Mounts) != 0 {
+		t.Fatalf("expected no project mounts, got %+v", captured.Sandbox.GVisor.Mounts)
 	}
 }
 
 func TestRunRejectsInvalidSandboxProjectMount(t *testing.T) {
-	err := run([]string{"--prompt", "hi", "--sandbox-backend=govm", "--sandbox-project-mount=invalid"}, io.Discard, io.Discard)
+	err := run([]string{"--prompt", "hi", "--sandbox-backend=gvisor", "--sandbox-project-mount=invalid"}, io.Discard, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "sandbox-project-mount") {
 		t.Fatalf("expected sandbox-project-mount error, got %v", err)
 	}
 }
 
-func TestRunRejectsUnsupportedGovmPlatform(t *testing.T) {
-	origPlatformCheck := validateGovmPlatform
-	t.Cleanup(func() {
-		validateGovmPlatform = origPlatformCheck
-	})
-	validateGovmPlatform = func() error {
-		return errors.New("govm requires linux/amd64, linux/arm64, or darwin/arm64")
-	}
-
-	err := run([]string{"--prompt", "hi", "--sandbox-backend=govm"}, io.Discard, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "govm requires") {
-		t.Fatalf("expected govm platform error, got %v", err)
-	}
-}
-
-func TestRunRejectsUnavailableGovmRuntime(t *testing.T) {
-	origPlatformCheck := validateGovmPlatform
-	origGovmCheck := validateGovmRuntime
-	t.Cleanup(func() {
-		validateGovmPlatform = origPlatformCheck
-		validateGovmRuntime = origGovmCheck
-	})
-	validateGovmPlatform = func() error { return nil }
-	validateGovmRuntime = func(api.GovmOptions) error { return govmclient.ErrNativeUnavailable }
-
-	err := run([]string{"--prompt", "hi", "--sandbox-backend=govm"}, io.Discard, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "govm native runtime unavailable") {
-		t.Fatalf("expected govm runtime error, got %v", err)
-	}
-}
-
-func TestBuildSandboxOptionsResolvesAbsolutePathsForGovm(t *testing.T) {
+func TestBuildSandboxOptionsResolvesAbsolutePathsForGVisor(t *testing.T) {
 	root := t.TempDir()
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -386,17 +340,35 @@ func TestBuildSandboxOptionsResolvesAbsolutePathsForGovm(t *testing.T) {
 		_ = os.Chdir(cwd)
 	})
 
-	opts, err := buildSandboxOptions(".", "govm", "ro", "")
+	opts, err := buildSandboxOptions(".", "gvisor", "ro")
 	if err != nil {
 		t.Fatalf("build sandbox options: %v", err)
 	}
-	if opts.Govm == nil {
-		t.Fatal("expected govm options")
+	if opts.GVisor == nil {
+		t.Fatal("expected gvisor options")
 	}
-	if !filepath.IsAbs(opts.Govm.RuntimeHome) {
-		t.Fatalf("expected absolute runtime home, got %q", opts.Govm.RuntimeHome)
+	if !filepath.IsAbs(opts.GVisor.SessionWorkspaceBase) {
+		t.Fatalf("expected absolute session workspace, got %q", opts.GVisor.SessionWorkspaceBase)
 	}
-	if len(opts.Govm.Mounts) != 1 || !filepath.IsAbs(opts.Govm.Mounts[0].HostPath) {
-		t.Fatalf("expected absolute host mount, got %+v", opts.Govm.Mounts)
+	if len(opts.GVisor.Mounts) != 1 || !filepath.IsAbs(opts.GVisor.Mounts[0].HostPath) {
+		t.Fatalf("expected absolute host mount, got %+v", opts.GVisor.Mounts)
+	}
+}
+
+func TestRunRejectsRemovedBackendBeforeRuntime(t *testing.T) {
+	orig := runtimeFactory
+	t.Cleanup(func() { runtimeFactory = orig })
+	runtimeFactory = func(context.Context, api.Options) (runtimeClient, error) {
+		t.Fatal("runtime factory called for obsolete sandbox")
+		return nil, nil
+	}
+	for _, backend := range []string{"govm", "unknown"} {
+		err := run([]string{"--project", t.TempDir(), "--prompt", "hi", "--sandbox-backend=" + backend}, io.Discard, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "invalid --sandbox-backend") {
+			t.Fatalf("backend %q: %v", backend, err)
+		}
+	}
+	if err := run([]string{"--sandbox-image=old", "--prompt", "hi"}, io.Discard, io.Discard); err == nil {
+		t.Fatal("removed image option accepted")
 	}
 }
